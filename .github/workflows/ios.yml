@@ -1,0 +1,70 @@
+
+name: Build LogYiWay iOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Create Xcode project configuration
+        run: |
+          cat > project.yml <<'EOF'
+          name: LogYiWay
+
+          options:
+            bundleIdPrefix: com.willypagamo
+            deploymentTarget:
+              iOS: "16.0"
+
+          targets:
+            LogYiWay:
+              type: application
+              platform: iOS
+              sources:
+                - path: LogYiWay
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.willypagamo.logyiway
+                  SWIFT_VERSION: "5.0"
+                  TARGETED_DEVICE_FAMILY: "1,2"
+                  GENERATE_INFOPLIST_FILE: YES
+                  INFOPLIST_KEY_NSCameraUsageDescription: "需要使用相機來偵測運動姿勢。"
+          EOF
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build iOS app
+        run: |
+          xcodebuild archive \
+            -project LogYiWay.xcodeproj \
+            -scheme LogYiWay \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/LogYiWay.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p Payload
+          cp -R "$RUNNER_TEMP/LogYiWay.xcarchive/Products/Applications/LogYiWay.app" Payload/
+          zip -r LogYiWay-unsigned.ipa Payload
+
+      - name: Upload iPhone app
+        uses: actions/upload-artifact@v4
+        with:
+          name: LogYiWay-iOS
+          path: LogYiWay-unsigned.ipa
